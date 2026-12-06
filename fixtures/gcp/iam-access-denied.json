@@ -1,0 +1,157 @@
+{
+  "provider": "gcp",
+  "project_id": "acme-staging-90211",
+  "compute.instances.list": [
+    {
+      "name": "bastion-prod",
+      "id": "7000000000000000010",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.10",
+          "accessConfigs": [
+            {
+              "name": "external-nat",
+              "type": "ONE_TO_ONE_NAT",
+              "natIP": "198.51.100.10",
+              "networkTier": "PREMIUM"
+            }
+          ]
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "app-data@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "batch-worker",
+      "id": "7000000000000000020",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.20"
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "app-data@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    }
+  ],
+  "compute.firewalls.list": [
+    {
+      "name": "allow-ssh-anywhere",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 1000,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "ssh"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "22"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "deny-ssh-restricted",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 500,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "no-inbound-ssh"
+      ],
+      "denied": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "22"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "allow-https",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 1000,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "https"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "443"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "allow-internal",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 65534,
+      "sourceRanges": [
+        "10.20.0.0/16"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "all"
+        }
+      ],
+      "disabled": false
+    }
+  ],
+  "projects.getIamPolicy": {
+    "Error": {
+      "Code": "PERMISSION_DENIED",
+      "Message": "Permission 'resourcemanager.projects.getIamPolicy' denied on resource '//cloudresourcemanager.googleapis.com/projects/acme-staging-90211'"
+    }
+  },
+  "iam.roles.get": {}
+}

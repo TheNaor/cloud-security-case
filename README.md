@@ -1,75 +1,46 @@
-# Cloud security case: exposed compute with a privileged role (AWS)
+# Cloud security case: exposed compute with a privileged identity
 
-A small proof of concept for one check: **an EC2 instance that is reachable from the
-internet and whose IAM role has unscoped access to data, secrets or IAM.**
+A small proof of concept for one check, implemented for **AWS** and **GCP**:
 
-It runs on JSON snapshots of AWS API responses. No AWS account, credentials or
-dependencies are needed.
+> A virtual machine that is reachable from the internet and whose attached identity has
+> broad access to data, secrets or IAM.
+
+It runs on JSON snapshots of cloud API responses. The examples need no cloud account,
+no credentials and no dependencies.
 
 ## Run it
 
 Python 3.9+ and nothing else.
 
 ```bash
-python3 -m scanner fixtures/prod-account.json
-python3 -m scanner fixtures/prod-account.json --json
-python3 -m scanner fixtures/iam-access-denied.json
+python3 -m scanner fixtures/aws/prod-account.json
+python3 -m scanner fixtures/gcp/prod-project.json
+python3 -m scanner fixtures/gcp/prod-project.json --json
+python3 -m scanner fixtures/aws/iam-access-denied.json
 python3 -m unittest discover -s tests
 ```
 
-Exit code is 1 when there is at least one finding, otherwise 0.
+Exit code is 1 when there is at least one finding, otherwise 0. The AWS collector tests
+are skipped unless `boto3` and `moto` are installed (`pip install boto3 "moto[ec2,iam,sts]"`).
 
-### Against a live account (optional)
-
-`scanner/collect.py` writes the same snapshot format from a real account. It needs
-`boto3` and makes only `Describe`/`Get` calls, all covered by the AWS managed
-`SecurityAudit` policy. A denied call is stored as an error in the snapshot, which the
-check then reports as inconclusive.
-
-```bash
-pip install boto3
-python3 -m scanner.collect --profile <profile> --region eu-west-1 --expect-account <account-id> -o live-snapshot.json
-python3 -m scanner live-snapshot.json
 ```
-
-`live-test/main.tf` builds the five instances from the fixture in a throwaway account,
-so the live verdicts can be compared with the fixture verdicts. It deliberately opens
-SSH to the internet on instances with broad roles: the instances have no key pair, and
-the stack should be destroyed straight after the scan. It refuses to apply to any
-account other than the one named in `account_id`.
-
-```bash
-cd live-test
-terraform init
-terraform apply -var profile=<profile> -var account_id=<account-id>
-terraform destroy -var profile=<profile> -var account_id=<account-id>
-```
-
-Status:
-
-- **End to end against an AWS API emulator.** `tests/test_emulated_account.py` creates
-  the VPC, subnets, route tables, network ACL, security groups, roles and five
-  instances through the AWS SDK against [moto](https://github.com/getmoto/moto), then
-  runs the collector and the check on what the APIs return. The verdicts match the
-  fixtures. This run found a real bug: security groups attached at the network
-  interface were ignored, so the exposed instance was reported clean. It is fixed.
-- **Fixture shapes.** A second test replays the fixtures through botocore's response
-  validation.
-- **Not done:** a run against a real AWS account. The Terraform passes
-  `terraform validate` but has not been applied.
-
-```bash
-pip install boto3 "moto[ec2,iam,sts]"
-python3 -m unittest discover -s tests
+scanner/
+  __main__.py   CLI, picks the provider from the snapshot
+  result.py     verdicts and the finding shape, shared
+  reach.py      reachability result and port sampling, shared
+  aws/          network path, IAM policy evaluation, check, collector
+  gcp/          firewall evaluation, IAM and access scopes, check, collector
+fixtures/       one finding account and one missing-permission account per provider
+live-test/      Terraform that builds the fixture cases in a throwaway account
 ```
 
 ## 1. Three checks I would propose
 
 | # | Check | Customer risk | Why prioritise |
 |---|---|---|---|
-| 1 | **Internet-exposed compute with a privileged role** (implemented) | A bug in one public service (RCE, SSRF) hands the attacker the instance role. If that role can read every bucket or edit IAM, one bug becomes an account-wide breach. | It is the path behind most real cloud breaches, and it needs network and identity evaluated together. Either half alone is noise: most open security groups are not reachable, and most broad roles are not exposed. |
-| 2 | **Effective public access to S3 data** | Data readable by anyone. | High impact, and single-setting checks get it wrong in both directions: a "public" bucket policy is harmless when account-level Block Public Access is on, and a "private" bucket can be public through an access point or an ACL. |
-| 3 | **Cross-account role trust without an external ID or with a wildcard principal** | A third party, or anyone who compromises one, can assume a role in the customer account (confused deputy). | Cheap to collect (trust policies only), very few false positives, and customers rarely audit trust policies after a vendor is offboarded. |
+| 1 | **Internet-exposed compute with a privileged identity** (implemented) | A bug in one public service (RCE, SSRF) hands the attacker the machine's identity. If that identity can read every bucket or change IAM, one bug becomes an account-wide breach. | It is the path behind most real cloud breaches, and it needs network and identity evaluated together. Either half alone is noise: most open firewall rules are not reachable, and most broad roles are not exposed. |
+| 2 | **Effective public access to stored data** | Data readable by anyone. | High impact, and single-setting checks get it wrong both ways: a "public" S3 bucket policy is harmless when account-level Block Public Access is on, and a "private" bucket can be public through an access point or an ACL. |
+| 3 | **Cross-account trust without an external ID or with a wildcard principal** | A third party, or anyone who compromises one, can assume a role in the customer account (confused deputy). | Cheap to collect (trust policies only), very few false positives, and customers rarely audit trust after a vendor is offboarded. |
 
 I chose 1 because it is the one where combining signals removes the most noise, which
 is the stated goal.
@@ -77,61 +48,51 @@ is the stated goal.
 ## 2. Approach
 
 The check answers two questions per running instance and reports a finding only when
-both are yes.
+both are yes. The logic is the same on both clouds; only the controls differ.
 
 ```mermaid
 flowchart TD
-    I["Running EC2 instance"] --> N{"Reachable from the internet?<br/>public IP, internet route,<br/>security group, network ACL"}
+    I["Running instance"] --> N{"Reachable from the internet?"}
     N -- "a layer blocks it" --> C["NO_FINDING<br/>names the blocking layer"]
     N -- "data missing and nothing blocks" --> U["INCONCLUSIVE<br/>names the missing permission"]
-    N -- yes --> R{"Role has unscoped access to<br/>data, secrets or IAM?<br/>policies, boundary, SCP denies"}
+    N -- yes --> R{"Identity has broad access to<br/>data, secrets or IAM?"}
     R -- no --> C2["NO_FINDING<br/>exposed, but low blast radius"]
-    R -- "policies unreadable" --> U
+    R -- "definitions unreadable" --> U
     R -- yes --> F["FINDING<br/>both evidence chains + remediation"]
 ```
 
-**Is it reachable from the internet?** All four layers must agree:
-
-| Layer | API | Permission |
+| | AWS | GCP |
 |---|---|---|
-| Public IPv4 address | `ec2:DescribeInstances` | same |
-| Subnet default route goes to an internet gateway | `ec2:DescribeRouteTables` | same |
-| A security group allows `0.0.0.0/0` on a TCP port | `ec2:DescribeSecurityGroups` | same |
-| The subnet network ACL allows that port (rules in number order) | `ec2:DescribeNetworkAcls` | same |
+| **Reachable?** | public IPv4, subnet default route to an internet gateway, security group allows `0.0.0.0/0`, network ACL allows the port (rules in number order) | external IPv4, a VPC firewall rule that targets the instance allows `0.0.0.0/0`, and no higher-priority deny rule wins (lowest priority number first, deny wins a tie) |
+| **Identity** | instance profile role | attached service account |
+| **Broad access?** | a high-impact action is allowed on a placeholder resource the customer never named (e.g. `arn:aws:s3:::any-bucket/any-key`) | a high-impact permission is granted by a project-level role binding |
+| **Controls that cut it back** | explicit deny, permissions boundary, SCP deny | instance access scopes: the VM's token is limited to its scopes whatever IAM grants |
+| **Network APIs** | `ec2:DescribeInstances`, `DescribeRouteTables`, `DescribeSecurityGroups`, `DescribeNetworkAcls` | `compute.instances.list`, `compute.firewalls.list` |
+| **Identity APIs** | `iam:GetAccountAuthorizationDetails` (one paginated call) | `projects.getIamPolicy`, `iam.roles.get` for each role the instance accounts hold |
+| **Read-only access** | AWS managed `SecurityAudit` policy, cross-account role with an external ID | `roles/compute.viewer` and `roles/iam.securityReviewer` on the project |
+| **Collector** | `scanner/aws/collect.py` (boto3) | `scanner/gcp/collect.py` (the `gcloud` CLI) |
 
-**Does its role matter?** The instance profile is mapped to its role, then a short list
-of high-impact actions is tested against a placeholder resource the customer never
-named (for example `arn:aws:s3:::any-bucket/any-key`). An action counts only if:
+Fixture keys are the API call names and the values are the responses as the SDK or CLI
+returns them. Two exceptions are my own shapes: `organizations:EffectivePolicies` (the
+SCPs that apply to an AWS account) and `iam.roles.get` (a map of role name to its
+definition). The GCP `roles/editor` fixture is trimmed; the real role has thousands of
+permissions.
 
-- an identity policy (inline or managed) allows it and none explicitly denies it,
-- the permissions boundary, if one is set, also allows it,
-- no service control policy explicitly denies it.
-
-| Data | API | Permission |
-|---|---|---|
-| Roles, inline and managed policies, boundaries, instance profiles | `iam:GetAccountAuthorizationDetails` (one paginated call per account) | same |
-| Service control policies | `organizations:ListPoliciesForTarget` + `DescribePolicy`, from the management or a delegated admin account | same |
-
-Everything is read-only and covered by the AWS managed `SecurityAudit` policy. In a
-real integration the customer creates a cross-account role with that policy and an
-external ID, and the scanner assumes it. The fixture keys are the API call names and
-the values are the responses as boto3 returns them, so the collector is a thin loop
-that writes the same file. The one exception is `organizations:EffectivePolicies`, which is
-my own flattened shape for the SCPs that apply to the account.
-
-**Existing tools.** I would not hand-roll the policy engine in production. Options I
-would evaluate: `iam:SimulatePrincipalPolicy` (authoritative, but one throttled API
-call per question), PMapper or Cloudsplaining for offline IAM evaluation, and AWS
-Network Access Analyzer / Reachability Analyzer for the network half (accurate, but
-paid per analysis and it needs write permissions to create the analysis). For a
-scanner that must stay read-only and cheap across thousands of accounts, offline
-evaluation over collected data is the right default, with the AWS services as a
-correctness oracle in tests.
+**Existing tools.** I would not hand-roll the policy engines in production. On AWS I
+would evaluate `iam:SimulatePrincipalPolicy` (authoritative, but one throttled call per
+question), PMapper or Cloudsplaining for offline evaluation, and Network Access
+Analyzer for the network half (accurate, but paid and it needs write permissions). On
+GCP, Policy Analyzer and Connectivity Tests are the equivalents, and Cloud Asset
+Inventory replaces per-service listing. For a scanner that must stay read-only and
+cheap across thousands of environments, offline evaluation over collected data is the
+right default, with the cloud's own analyzers as a correctness oracle in tests.
 
 ## 3. What the proof of concept shows
 
-`fixtures/prod-account.json` has five instances that look alike in a per-setting scan.
-Four of them share the same "SSH open to the world" security group.
+Each provider has five instances that look alike in a per-setting scan. Four share the
+same "SSH open to the world" rule.
+
+**AWS** (`fixtures/aws/prod-account.json`)
 
 | Instance | Looks like | Verdict | Why |
 |---|---|---|---|
@@ -141,11 +102,24 @@ Four of them share the same "SSH open to the world" security group.
 | `public-web` | public on 443 | no finding | role is scoped to one bucket and log writes |
 | `sandbox-dev` | open SSH, `AdministratorAccess` | no finding | permissions boundary allows only logs, metrics and sandbox buckets |
 
-`fixtures/iam-access-denied.json` is the missing-permission case: `bastion-prod` becomes
-**INCONCLUSIVE**, while `batch-worker` stays a clean no-finding because the network
-data alone is enough to rule it out.
+**GCP** (`fixtures/gcp/prod-project.json`)
 
-Sample output for the finding:
+| Instance | Looks like | Verdict | Why |
+|---|---|---|---|
+| `bastion-prod` | open SSH, broad service account | **FINDING (high)** | reachable on tcp/22, account reads any object and any secret in the project |
+| `batch-worker` | same tag, same account | no finding | no external IP |
+| `locked-down-jump` | same tag, same account, external IP | no finding | deny rule at priority 500 wins over the allow at 1000 |
+| `public-web` | public on 443 | no finding | account can only write logs |
+| `legacy-default-sa` | open SSH, default account with `roles/editor` | no finding | access scopes do not allow what Editor grants |
+
+Give `legacy-default-sa` the `cloud-platform` scope and it becomes a **critical**
+finding, because Editor can create service account keys. That case is a test.
+
+The `iam-access-denied.json` fixture of each provider is the missing-permission case:
+`bastion-prod` becomes **INCONCLUSIVE**, while `batch-worker` stays a clean no-finding
+because the network data alone is enough to rule it out.
+
+Sample output:
 
 ```text
 [FINDING high] bastion-prod  arn:aws:ec2:eu-west-1:111122223333:instance/i-0a11111111111111a
@@ -166,48 +140,103 @@ Sample output for the finding:
     1. Restrict sg-0ssh0open (ssh-anywhere) tcp/22 to known source ranges, or remove the rule ...
     2. Scope inline policy data-access / AllSecrets on role app-data-role to the specific resources ...
     4. Require IMDSv2 on the instance (HttpTokens=required, hop limit 1).
+
+[NO_FINDING] legacy-default-sa  //compute.googleapis.com/projects/acme-prod-417302/zones/europe-west1-b/instances/legacy-default-sa
+  Reachable from the internet on tcp/22, but service account 417302118845-compute@developer.gserviceaccount.com has no usable project-wide access to data, secrets or IAM.
+  Network evidence
+    + external IPv4 address 198.51.100.50 on nic0
+    + firewall rule allow-ssh-anywhere (priority 1000) allows tcp/22 from 0.0.0.0/0
+  Identity evidence
+    + runs as service account 417302118845-compute@developer.gserviceaccount.com
+    - instance access scopes do not allow it: iam.serviceAccountKeys.create (from roles/editor), secretmanager.versions.access (from roles/editor)
 ```
 
-Severity is `critical` when the role can change IAM permissions and `high` when it can
-read data or secrets.
+Severity is `critical` when the identity can change IAM or mint credentials, and `high`
+when it can read data or secrets.
+
+### How it was tested
+
+- **Unit tests** on the fixtures and on variations of them, for both providers.
+- **AWS, end to end against an API emulator.** `tests/test_aws_emulated_account.py`
+  creates the VPC, subnets, route tables, network ACL, security groups, roles and five
+  instances through the AWS SDK against [moto](https://github.com/getmoto/moto), then
+  runs the collector and the check on what the APIs return. This found a real bug:
+  security groups attached at the network interface were ignored, so the exposed
+  instance was reported clean. It is fixed.
+- **AWS fixture shapes.** A test replays the fixtures through botocore's response
+  validation.
+- **GCP collector.** Tested with a stubbed `gcloud`, including that every command it
+  issues is a list, describe or get.
+- **Terraform.** Both `live-test` environments pass `terraform validate`.
+- **Not done:** a run against a real AWS account. The GCP live run is described below.
+
+### Against a live account (optional)
+
+Both collectors are read-only and write the same snapshot format as the fixtures. A
+denied call is stored as an error in the snapshot, and the check reports it as
+inconclusive.
+
+```bash
+pip install boto3
+python3 -m scanner.aws.collect --profile <profile> --region eu-west-1 --expect-account <account-id> -o live-snapshot.json
+
+python3 -m scanner.gcp.collect --project <project-id> --account <gcloud-account> -o live-snapshot.json
+
+python3 -m scanner live-snapshot.json
+```
+
+`live-test/aws` and `live-test/gcp` build the five instances of each fixture in a
+throwaway account or project. They deliberately open SSH to the internet on instances
+with broad identities: the instances have no SSH keys, and the stack should be
+destroyed straight after the scan.
+
+```bash
+cd live-test/gcp
+terraform init
+terraform apply -var project=<project-id>
+terraform destroy -var project=<project-id>
+```
 
 ## 4. Limits of the conclusion
 
 **Missing data.** The rule is: never report "clean" on something that was not checked.
 
-- Data needed to *establish* exposure is missing (instances, route tables, security
-  groups, IAM details): the verdict is `INCONCLUSIVE`, with the failed API named and
-  the permission to grant.
+- Data needed to *establish* exposure is missing (instances, routes, firewall rules,
+  IAM): the verdict is `INCONCLUSIVE`, with the failed API named and the permission to
+  grant.
 - A layer that blocks the path with real data settles it, even if another layer could
-  not be read: an instance with no public IP is not reachable whatever its security
-  groups say. The unread layer is listed, and the verdict stays `NO_FINDING`.
-- Data that could only *reduce* exposure is missing (network ACLs, SCPs, an unreadable
-  boundary): the finding stands and the control is listed under "Not verified".
-- An attached policy that cannot be read, on a role with no other risky grant, is
-  `INCONCLUSIVE`, because it could add permissions.
+  not be read: an instance with no public IP is not reachable whatever its firewall
+  rules say. The unread layer is listed, and the verdict stays `NO_FINDING`.
+- Data that could only *reduce* exposure is missing (AWS network ACLs and SCPs, an
+  unreadable boundary, GCP firewall policies and deny policies): the finding stands and
+  the control is listed under "Not verified".
+- A policy or role definition that cannot be read, on an identity with no other risky
+  grant, is `INCONCLUSIVE`, because it could add permissions.
 
 **Controls that could remove a finding and are not modelled:**
 
-- IAM conditions. A conditional allow is treated as an allow with a caveat. A
+- Conditions. A conditional allow or binding counts as a grant with a caveat. A
   conditional deny is not trusted to block.
 - Resource-side policies: bucket policies, KMS key policies, VPC endpoint policies and
-  resource control policies can deny what the role allows.
-- SCPs are modelled as explicit denies only, not as allow-lists, and session policies
-  are ignored.
-- Network ACL rules for source ranges narrower than `0.0.0.0/0`, egress rules for
-  return traffic, AWS Network Firewall, and host firewalls.
+  resource control policies on AWS; VPC Service Controls on GCP.
+- AWS SCPs are modelled as explicit denies only. GCP IAM deny policies, organization
+  policies, and hierarchical or network firewall policies are not collected.
+- Rules for source ranges narrower than `0.0.0.0/0`, AWS network ACL egress rules for
+  return traffic, network firewalls and host firewalls.
+- GCP access scopes are checked for six probe permissions with a hand-written map of
+  which scope allows which permission.
 
 **Things that could add a finding and are missed:**
 
-- Reachability through a load balancer, API Gateway, CloudFront or a peered network.
-  An instance with no public IP behind a public ALB is exposed and is reported clean.
-  This is the largest gap.
-- IPv6, UDP, security group rules that use prefix lists, and source ranges that are
-  wide but not `0.0.0.0/0`.
-- Roles scoped to one resource that happens to be the crown jewels. The check tests
-  for *unscoped* access, not access to sensitive data.
+- Reachability through a load balancer, API gateway, CDN or a peered network. An
+  instance with no public IP behind a public load balancer is exposed and is reported
+  clean. This is the largest gap.
+- IPv6, UDP, AWS prefix lists, and source ranges that are wide but not `0.0.0.0/0`.
+- Grants outside the level that is read: an AWS role scoped to one resource that
+  happens to be the crown jewels; GCP roles inherited from a folder or organization, or
+  granted on a single bucket or secret. The check tests for *unscoped* access.
 - Indirect escalation such as `iam:PassRole` with `ec2:RunInstances`, or
-  `sts:AssumeRole` into a stronger role.
+  `iam.serviceAccounts.actAs` with permission to create instances.
 - Whether anything listens on the open port. This is configuration analysis, not a
   port scan.
 
@@ -216,56 +245,58 @@ read data or secrets.
 **Design**
 
 - **Split collection from evaluation.** Collectors write raw API responses to object
-  storage, keyed by account, region and service. Checks run offline on those
+  storage, keyed by environment, region and service. Checks run offline on those
   snapshots, exactly as this proof of concept does. New checks then cost no API
   calls, results are reproducible, and a check can be replayed after a bug fix.
-- **Queue of small jobs**, one per account and region, with idempotent workers that
+- **Queue of small jobs**, one per environment and region, with idempotent workers that
   scale horizontally. A failure retries one job, not one customer.
-- **Rate limits are per account**, so concurrency across accounts is nearly free and
-  concurrency within one account is what must be capped. Use adaptive retries with
-  jitter, a per-account limit, and a global limit for the few shared quotas (STS
-  `AssumeRole` in the scanner's own account).
-- **Collect less.** Skip regions the account has not enabled. Prefer bulk calls
-  (`GetAccountAuthorizationDetails` instead of per-role calls). Use AWS Config
-  aggregators or CloudTrail events where the customer has them, to rescan only what
-  changed, with a periodic full scan as the safety net.
-- **Organization-level onboarding.** One StackSet deploys the read-only role to every
-  member account, and new accounts are discovered through `organizations:ListAccounts`.
-  SCPs are collected once per organization, not once per account.
+- **Rate limits are per account or project**, so concurrency across environments is
+  nearly free and concurrency within one is what must be capped. Use adaptive retries
+  with jitter, a per-environment limit, and a global limit for the few shared quotas
+  (STS `AssumeRole` in the scanner's own account).
+- **Collect less.** Skip regions that are not enabled. Prefer bulk calls
+  (`GetAccountAuthorizationDetails`, or one Cloud Asset Inventory export for a whole
+  GCP organization). Use change feeds (AWS Config, CloudTrail, GCP asset feeds) to
+  rescan only what changed, with a periodic full scan as the safety net.
+- **Organization-level onboarding.** One StackSet or one organization-level role
+  binding grants read access to every member, and new accounts or projects are
+  discovered automatically. Organization-wide controls are collected once.
 - **Stable finding identity.** A finding is keyed by check, resource and cause, so a
-  rescan updates the same finding. One open security group attached to 400 instances
-  is one root cause with 400 affected resources, not 400 alerts.
+  rescan updates the same finding. One open rule attached to 400 instances is one root
+  cause with 400 affected resources, not 400 alerts.
 - **Findings close only on evidence.** A finding is auto-resolved only when a later
   scan had the data to evaluate it and found it fixed. A scan that was throttled or
   lost a permission leaves it open, so losing access never looks like remediation.
 
 **Before production, in order**
 
-1. Correctness of the two evaluators against AWS itself: differential tests versus
-   `SimulatePrincipalPolicy` and Reachability Analyzer on a corpus of real policies
-   and network layouts. False positives are what make customers stop reading.
+1. Correctness of the evaluators against the clouds themselves: differential tests
+   versus `SimulatePrincipalPolicy`, Reachability Analyzer, Policy Analyzer and
+   Connectivity Tests on a corpus of real policies and network layouts. False
+   positives are what make customers stop reading.
 2. Partial-failure behaviour: every missing permission or throttled call ends in an
-   explicit "not evaluated" state per check and per account, visible to the customer.
+   explicit "not evaluated" state per check and per environment, visible to the
+   customer.
 3. Customer isolation and least privilege: external ID per customer, short sessions,
    no long-lived keys, snapshots encrypted and partitioned per tenant.
-4. Observability of the scanner itself: scan freshness per account, API error and
-   throttle rates, and cost per account.
+4. Observability of the scanner itself: scan freshness per environment, API error and
+   throttle rates, and cost per environment.
 5. Load test with synthetic organizations, including a few very large accounts, since
    one account with 50,000 roles behaves differently from 3,000 small ones.
 
 ## Assumptions
 
-- Fixtures are hand-written, not captured from a live account. A test replays them
-  through botocore's response validation, so their shapes match the real APIs.
-- One region per snapshot. IAM is global and would be collected once per account.
+- Fixtures are hand-written, not captured from a live account. The AWS ones are
+  replayed through botocore's response validation, so their shapes match the real APIs.
+- One region per AWS snapshot and one project per GCP snapshot.
 - Only running instances are evaluated.
 
 ## What I would do next
 
 1. Add load balancers to the reachability graph, since that is the biggest blind spot.
-2. Evaluate role permissions against the real resource inventory instead of a
-   placeholder, to answer "which buckets and secrets exactly".
-3. Run the collector and the live test environment against a real AWS account (so far
-   only an emulator), and add SCP collection from the organization management account.
-4. Extend the same exposure and identity join to Lambda function URLs, ECS tasks and
-   EKS pods with IRSA.
+2. Evaluate permissions against the real resource inventory instead of a placeholder,
+   to answer "which buckets and secrets exactly".
+3. Collect the organization-level controls: AWS SCPs, GCP inherited bindings, deny
+   policies and firewall policies.
+4. Extend the same exposure and identity join to Lambda function URLs, Cloud Run, and
+   Kubernetes workloads with IRSA or Workload Identity.

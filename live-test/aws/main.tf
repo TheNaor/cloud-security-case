@@ -227,5 +227,5 @@ resource "aws_instance" "this" {
 }
 
 output "collect_command" {
-  value = "python3 -m scanner.collect --profile ${var.profile} --region ${var.region} --expect-account ${var.account_id} -o live-snapshot.json"
+  value = "python3 -m scanner.aws.collect --profile ${var.profile} --region ${var.region} --expect-account ${var.account_id} -o live-snapshot.json"
 }

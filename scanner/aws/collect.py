@@ -30,6 +30,7 @@ def collect(session, region):
     snapshot = {
         "account_id": session.client("sts", region_name=region).get_caller_identity()["Account"],
         "region": region,
+        "provider": "aws",
     }
     clients = {}
     for key, service, operation, params in CALLS:
@@ -39,7 +40,7 @@ def collect(session, region):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="scanner.collect", description="Write a read-only snapshot of one AWS account and region")
+    parser = argparse.ArgumentParser(prog="scanner.aws.collect", description="Write a read-only snapshot of one AWS account and region")
     parser.add_argument("--profile", required=True, help="AWS profile to read from")
     parser.add_argument("--region", required=True)
     parser.add_argument("--expect-account", help="abort unless the profile resolves to this account ID")

@@ -1,0 +1,343 @@
+{
+  "provider": "gcp",
+  "project_id": "acme-prod-417302",
+  "compute.instances.list": [
+    {
+      "name": "bastion-prod",
+      "id": "7000000000000000010",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.10",
+          "accessConfigs": [
+            {
+              "name": "external-nat",
+              "type": "ONE_TO_ONE_NAT",
+              "natIP": "198.51.100.10",
+              "networkTier": "PREMIUM"
+            }
+          ]
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "app-data@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "batch-worker",
+      "id": "7000000000000000020",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.20"
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "app-data@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "locked-down-jump",
+      "id": "7000000000000000030",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh",
+          "no-inbound-ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.30",
+          "accessConfigs": [
+            {
+              "name": "external-nat",
+              "type": "ONE_TO_ONE_NAT",
+              "natIP": "198.51.100.30",
+              "networkTier": "PREMIUM"
+            }
+          ]
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "app-data@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public-web",
+      "id": "7000000000000000040",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "https"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.40",
+          "accessConfigs": [
+            {
+              "name": "external-nat",
+              "type": "ONE_TO_ONE_NAT",
+              "natIP": "198.51.100.40",
+              "networkTier": "PREMIUM"
+            }
+          ]
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "web-frontend@acme-prod-417302.iam.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/cloud-platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "legacy-default-sa",
+      "id": "7000000000000000050",
+      "zone": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b",
+      "status": "RUNNING",
+      "machineType": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/zones/europe-west1-b/machineTypes/e2-micro",
+      "tags": {
+        "items": [
+          "ssh"
+        ]
+      },
+      "networkInterfaces": [
+        {
+          "name": "nic0",
+          "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+          "subnetwork": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/regions/europe-west1/subnetworks/prod-a",
+          "networkIP": "10.20.0.50",
+          "accessConfigs": [
+            {
+              "name": "external-nat",
+              "type": "ONE_TO_ONE_NAT",
+              "natIP": "198.51.100.50",
+              "networkTier": "PREMIUM"
+            }
+          ]
+        }
+      ],
+      "serviceAccounts": [
+        {
+          "email": "417302118845-compute@developer.gserviceaccount.com",
+          "scopes": [
+            "https://www.googleapis.com/auth/devstorage.read_only",
+            "https://www.googleapis.com/auth/logging.write",
+            "https://www.googleapis.com/auth/monitoring.write",
+            "https://www.googleapis.com/auth/service.management.readonly",
+            "https://www.googleapis.com/auth/servicecontrol",
+            "https://www.googleapis.com/auth/trace.append"
+          ]
+        }
+      ]
+    }
+  ],
+  "compute.firewalls.list": [
+    {
+      "name": "allow-ssh-anywhere",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 1000,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "ssh"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "22"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "deny-ssh-restricted",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 500,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "no-inbound-ssh"
+      ],
+      "denied": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "22"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "allow-https",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 1000,
+      "sourceRanges": [
+        "0.0.0.0/0"
+      ],
+      "targetTags": [
+        "https"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "tcp",
+          "ports": [
+            "443"
+          ]
+        }
+      ],
+      "disabled": false
+    },
+    {
+      "name": "allow-internal",
+      "network": "https://www.googleapis.com/compute/v1/projects/acme-prod-417302/global/networks/prod-vpc",
+      "direction": "INGRESS",
+      "priority": 65534,
+      "sourceRanges": [
+        "10.20.0.0/16"
+      ],
+      "allowed": [
+        {
+          "IPProtocol": "all"
+        }
+      ],
+      "disabled": false
+    }
+  ],
+  "projects.getIamPolicy": {
+    "version": 1,
+    "etag": "BwYxExample=",
+    "bindings": [
+      {
+        "role": "roles/storage.objectViewer",
+        "members": [
+          "serviceAccount:app-data@acme-prod-417302.iam.gserviceaccount.com"
+        ]
+      },
+      {
+        "role": "roles/secretmanager.secretAccessor",
+        "members": [
+          "serviceAccount:app-data@acme-prod-417302.iam.gserviceaccount.com"
+        ]
+      },
+      {
+        "role": "roles/logging.logWriter",
+        "members": [
+          "serviceAccount:web-frontend@acme-prod-417302.iam.gserviceaccount.com",
+          "serviceAccount:app-data@acme-prod-417302.iam.gserviceaccount.com"
+        ]
+      },
+      {
+        "role": "roles/editor",
+        "members": [
+          "serviceAccount:417302118845-compute@developer.gserviceaccount.com"
+        ]
+      },
+      {
+        "role": "roles/owner",
+        "members": [
+          "user:admin@example.com"
+        ]
+      }
+    ]
+  },
+  "iam.roles.get": {
+    "roles/storage.objectViewer": {
+      "name": "roles/storage.objectViewer",
+      "title": "Storage Object Viewer",
+      "includedPermissions": [
+        "resourcemanager.projects.get",
+        "resourcemanager.projects.list",
+        "storage.objects.get",
+        "storage.objects.list"
+      ]
+    },
+    "roles/secretmanager.secretAccessor": {
+      "name": "roles/secretmanager.secretAccessor",
+      "title": "Secret Manager Secret Accessor",
+      "includedPermissions": [
+        "resourcemanager.projects.get",
+        "resourcemanager.projects.list",
+        "secretmanager.versions.access"
+      ]
+    },
+    "roles/logging.logWriter": {
+      "name": "roles/logging.logWriter",
+      "title": "Logs Writer",
+      "includedPermissions": [
+        "logging.logEntries.create",
+        "logging.logEntries.route"
+      ]
+    },
+    "roles/editor": {
+      "name": "roles/editor",
+      "title": "Editor",
+      "_fixture_note": "trimmed: the real role has thousands of permissions",
+      "includedPermissions": [
+        "compute.instances.setMetadata",
+        "iam.serviceAccountKeys.create",
+        "iam.serviceAccounts.actAs",
+        "logging.logEntries.create",
+        "secretmanager.versions.access",
+        "storage.buckets.list"
+      ]
+    }
+  }
+}

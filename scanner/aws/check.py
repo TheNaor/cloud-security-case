@@ -1,12 +1,9 @@
 from . import network
-from .data import MissingData, api
+from ..data import MissingData, api
+from ..result import FINDING, INCONCLUSIVE, NO_FINDING, new_result
 from .policy import decide
 
 CHECK_ID = "aws-ec2-internet-exposed-privileged-role"
-
-FINDING = "FINDING"
-NO_FINDING = "NO_FINDING"
-INCONCLUSIVE = "INCONCLUSIVE"
 
 CAPABILITIES = [
     {
@@ -44,17 +41,8 @@ def _name(instance):
 
 
 def _result(instance, snapshot):
-    return {
-        "check_id": CHECK_ID,
-        "resource": f"arn:aws:ec2:{snapshot['region']}:{snapshot['account_id']}:instance/{instance['InstanceId']}",
-        "name": _name(instance),
-        "verdict": NO_FINDING,
-        "severity": None,
-        "summary": "",
-        "evidence": {"network": [], "identity": []},
-        "caveats": [],
-        "remediation": [],
-    }
+    arn = f"arn:aws:ec2:{snapshot['region']}:{snapshot['account_id']}:instance/{instance['InstanceId']}"
+    return new_result(CHECK_ID, arn, _name(instance))
 
 
 def _role_policies(role, iam):
@@ -211,16 +199,14 @@ def run(snapshot):
     try:
         reservations = api(snapshot, "ec2:DescribeInstances")["Reservations"]
     except MissingData as missing:
-        return [{
-            "check_id": CHECK_ID,
-            "resource": f"arn:aws:iam::{snapshot.get('account_id', 'unknown')}:root",
-            "name": "account",
-            "verdict": INCONCLUSIVE,
-            "severity": None,
-            "summary": f"Instances could not be listed ({missing}); nothing was evaluated.",
-            "evidence": {"network": [], "identity": []},
-            "caveats": [],
-            "remediation": ["Grant the scanner role ec2:DescribeInstances and rescan."],
-        }]
+        result = new_result(CHECK_ID, f"arn:aws:iam::{snapshot.get('account_id', 'unknown')}:root", "account")
+        result["verdict"] = INCONCLUSIVE
+        result["summary"] = f"Instances could not be listed ({missing}); nothing was evaluated."
+        result["remediation"] = ["Grant the scanner role ec2:DescribeInstances and rescan."]
+        return [result]
     instances = [i for r in reservations for i in r["Instances"] if i.get("State", {}).get("Name") == "running"]
     return [evaluate_instance(instance, snapshot) for instance in instances]
+
+
+def scope(snapshot):
+    return f"AWS account {snapshot['account_id']} ({snapshot['region']})"

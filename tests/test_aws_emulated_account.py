@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from scanner import check, collect
+from scanner.aws import check, collect
 
 try:
     import boto3

@@ -2,11 +2,11 @@ import copy
 import pathlib
 import unittest
 
-from scanner import check
+from scanner.aws import check
 from scanner.data import load
-from scanner.policy import decide
+from scanner.aws.policy import decide
 
-FIXTURES = pathlib.Path(__file__).resolve().parent.parent / "fixtures"
+FIXTURES = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "aws"
 
 
 def verdicts(snapshot):

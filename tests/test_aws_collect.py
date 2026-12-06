@@ -4,7 +4,7 @@ import json
 import pathlib
 import unittest
 
-from scanner import check, collect
+from scanner.aws import check, collect
 from scanner.data import load
 
 try:
@@ -13,7 +13,7 @@ try:
 except ImportError:
     boto3 = None
 
-FIXTURE = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "prod-account.json"
+FIXTURE = pathlib.Path(__file__).resolve().parent.parent / "fixtures" / "aws" / "prod-account.json"
 
 
 def wire_shape(iam):
