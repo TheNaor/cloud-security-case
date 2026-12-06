@@ -8,10 +8,21 @@ def gcloud(arguments, account):
     command = ["gcloud", *arguments, "--account", account, "--format", "json", "--quiet"]
     done = subprocess.run(command, capture_output=True, text=True)
     if done.returncode != 0:
-        message = (done.stderr.strip().splitlines() or ["gcloud failed"])[-1]
-        code = "PERMISSION_DENIED" if "PERMISSION_DENIED" in done.stderr or "does not have" in done.stderr else "ERROR"
-        return {"Error": {"Code": code, "Message": message}}
+        return {"Error": {"Code": error_code(done.stderr), "Message": error_message(done.stderr)}}
     return json.loads(done.stdout or "null")
+
+
+def error_code(stderr):
+    if "SERVICE_DISABLED" in stderr:
+        return "SERVICE_DISABLED"
+    if "PERMISSION_DENIED" in stderr or "does not have" in stderr:
+        return "PERMISSION_DENIED"
+    return "ERROR"
+
+
+def error_message(stderr):
+    lines = [line.strip() for line in stderr.splitlines() if line.strip()]
+    return next((line for line in lines if line.startswith("ERROR:")), lines[-1] if lines else "gcloud failed")
 
 
 def _describe_role(role, project, run):

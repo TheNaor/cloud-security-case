@@ -87,6 +87,21 @@ class ProdProject(unittest.TestCase):
         self.assertTrue(any("conditional" in c for c in result["caveats"]))
 
 
+class ComputeApi(unittest.TestCase):
+    def test_disabled_api_is_clean_but_denied_api_is_inconclusive(self):
+        snapshot = load(FIXTURES / "prod-project.json")
+        snapshot["compute.instances.list"] = {"Error": {"Code": "SERVICE_DISABLED"}}
+        self.assertEqual([r["verdict"] for r in check.run(snapshot)], [NO_FINDING])
+        snapshot["compute.instances.list"] = {"Error": {"Code": "PERMISSION_DENIED"}}
+        self.assertEqual([r["verdict"] for r in check.run(snapshot)], [INCONCLUSIVE])
+
+    def test_gcloud_errors_are_classified(self):
+        disabled = "ERROR: (gcloud.compute.instances.list) Some requests did not succeed:\n - Compute Engine API has not been used\n  reason: SERVICE_DISABLED\n"
+        self.assertEqual(collect.error_code(disabled), "SERVICE_DISABLED")
+        self.assertTrue(collect.error_message(disabled).startswith("ERROR:"))
+        self.assertEqual(collect.error_code("ERROR: caller does not have permission"), "PERMISSION_DENIED")
+
+
 class IamAccessDenied(unittest.TestCase):
     def test_exposed_is_inconclusive_and_unexposed_is_clean(self):
         results = verdicts(load(FIXTURES / "iam-access-denied.json"))

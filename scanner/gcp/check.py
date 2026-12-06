@@ -159,6 +159,9 @@ def run(snapshot):
         instances = api(snapshot, "compute.instances.list")
     except MissingData as missing:
         result = new_result(CHECK_ID, f"//cloudresourcemanager.googleapis.com/projects/{snapshot.get('project_id', 'unknown')}", "project")
+        if missing.reason == "SERVICE_DISABLED":
+            result["summary"] = "The Compute Engine API is disabled in this project, so it has no instances to evaluate."
+            return [result]
         result["verdict"] = INCONCLUSIVE
         result["summary"] = f"Instances could not be listed ({missing}); nothing was evaluated."
         result["remediation"] = ["Grant the scanner roles/compute.viewer on the project and rescan."]

@@ -75,8 +75,8 @@ flowchart TD
 Fixture keys are the API call names and the values are the responses as the SDK or CLI
 returns them. Two exceptions are my own shapes: `organizations:EffectivePolicies` (the
 SCPs that apply to an AWS account) and `iam.roles.get` (a map of role name to its
-definition). The GCP `roles/editor` fixture is trimmed; the real role has thousands of
-permissions.
+definition). The GCP role definitions in the fixtures were read from the live IAM API;
+`roles/editor` is trimmed from its 12,645 permissions.
 
 **Existing tools.** I would not hand-roll the policy engines in production. On AWS I
 would evaluate `iam:SimulatePrincipalPolicy` (authoritative, but one throttled call per
@@ -148,7 +148,7 @@ Sample output:
     + firewall rule allow-ssh-anywhere (priority 1000) allows tcp/22 from 0.0.0.0/0
   Identity evidence
     + runs as service account 417302118845-compute@developer.gserviceaccount.com
-    - instance access scopes do not allow it: iam.serviceAccountKeys.create (from roles/editor), secretmanager.versions.access (from roles/editor)
+    - instance access scopes do not allow it: iam.serviceAccountKeys.create (from roles/editor)
 ```
 
 Severity is `critical` when the identity can change IAM or mint credentials, and `high`
@@ -167,8 +167,14 @@ when it can read data or secrets.
   validation.
 - **GCP collector.** Tested with a stubbed `gcloud`, including that every command it
   issues is a list, describe or get.
+- **GCP, live but partial.** The collector and check were run against a real, empty
+  GCP project, and the fixture role definitions were read from the live IAM API. Both
+  runs corrected something: a permission I had wrongly attributed to `roles/editor`,
+  and a disabled Compute Engine API that was reported as a missing permission. A
+  disabled API now reports "no instances to evaluate".
 - **Terraform.** Both `live-test` environments pass `terraform validate`.
-- **Not done:** a run against a real AWS account. The GCP live run is described below.
+- **Not done:** a run against real VMs on either cloud. Neither Terraform environment
+  has been applied.
 
 ### Against a live account (optional)
 

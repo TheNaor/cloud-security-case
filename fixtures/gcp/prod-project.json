@@ -302,9 +302,14 @@
     "roles/storage.objectViewer": {
       "name": "roles/storage.objectViewer",
       "title": "Storage Object Viewer",
+      "stage": "GA",
       "includedPermissions": [
         "resourcemanager.projects.get",
         "resourcemanager.projects.list",
+        "storage.folders.get",
+        "storage.folders.list",
+        "storage.managedFolders.get",
+        "storage.managedFolders.list",
         "storage.objects.get",
         "storage.objects.list"
       ]
@@ -312,6 +317,7 @@
     "roles/secretmanager.secretAccessor": {
       "name": "roles/secretmanager.secretAccessor",
       "title": "Secret Manager Secret Accessor",
+      "stage": "GA",
       "includedPermissions": [
         "resourcemanager.projects.get",
         "resourcemanager.projects.list",
@@ -321,6 +327,7 @@
     "roles/logging.logWriter": {
       "name": "roles/logging.logWriter",
       "title": "Logs Writer",
+      "stage": "GA",
       "includedPermissions": [
         "logging.logEntries.create",
         "logging.logEntries.route"
@@ -328,16 +335,16 @@
     },
     "roles/editor": {
       "name": "roles/editor",
-      "title": "Editor",
-      "_fixture_note": "trimmed: the real role has thousands of permissions",
+      "title": "Editor (Legacy)",
+      "stage": "GA",
       "includedPermissions": [
         "compute.instances.setMetadata",
         "iam.serviceAccountKeys.create",
         "iam.serviceAccounts.actAs",
         "logging.logEntries.create",
-        "secretmanager.versions.access",
         "storage.buckets.list"
-      ]
+      ],
+      "_fixture_note": "trimmed from 12645 permissions"
     }
   }
 }
