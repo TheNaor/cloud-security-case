@@ -12,7 +12,7 @@
             },
             "VpcId": "vpc-0aaa1111",
             "SubnetId": "subnet-0public0a",
-            "PublicIpAddress": "203.0.113.10",
+            "PublicIpAddress": "198.51.100.10",
             "PrivateIpAddress": "10.0.1.10",
             "SecurityGroups": [
               {
@@ -215,7 +215,7 @@
         ],
         "Entries": [
           {
-            "RuleNumber": 90,
+            "RuleNumber": 50,
             "Protocol": "6",
             "RuleAction": "deny",
             "Egress": false,

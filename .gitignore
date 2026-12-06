@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+live-snapshot.json
+.terraform/
+*.tfstate*
+*.tfvars
+.venv/

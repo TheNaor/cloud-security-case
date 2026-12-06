@@ -78,6 +78,15 @@ class ProdAccount(unittest.TestCase):
         self.assertEqual(verdicts(snapshot)["bastion-prod"]["verdict"], check.INCONCLUSIVE)
 
 
+    def test_proven_block_holds_even_when_other_network_data_is_missing(self):
+        snapshot = copy.deepcopy(self.snapshot)
+        snapshot["ec2:DescribeSecurityGroups"] = {"Error": {"Code": "UnauthorizedOperation"}}
+        results = verdicts(snapshot)
+        self.assertEqual(results["batch-worker"]["verdict"], check.NO_FINDING)
+        self.assertTrue(results["batch-worker"]["caveats"])
+        self.assertEqual(results["bastion-prod"]["verdict"], check.INCONCLUSIVE)
+
+
 class IamAccessDenied(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -102,7 +111,7 @@ class PolicyEvaluation(unittest.TestCase):
     def test_conditional_allow_is_reported_with_a_caveat(self):
         conditional = ("c", {"Statement": [{
             "Effect": "Allow", "Action": "s3:GetObject", "Resource": "*",
-            "Condition": {"IpAddress": {"aws:SourceIp": "198.51.100.0/24"}},
+            "Condition": {"IpAddress": {"aws:SourceIp": "192.0.2.0/24"}},
         }]})
         decision = decide("s3:GetObject", "arn:aws:s3:::b/k", [conditional])
         self.assertTrue(decision.allowed)

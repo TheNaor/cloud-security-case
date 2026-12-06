@@ -19,6 +19,36 @@ python3 -m unittest discover -s tests
 
 Exit code is 1 when there is at least one finding, otherwise 0.
 
+### Against a live account (optional)
+
+`scanner/collect.py` writes the same snapshot format from a real account. It needs
+`boto3` and makes only `Describe`/`Get` calls, all covered by the AWS managed
+`SecurityAudit` policy. A denied call is stored as an error in the snapshot, which the
+check then reports as inconclusive.
+
+```bash
+pip install boto3
+python3 -m scanner.collect --profile <profile> --region eu-west-1 --expect-account <account-id> -o live-snapshot.json
+python3 -m scanner live-snapshot.json
+```
+
+`live-test/main.tf` builds the five instances from the fixture in a throwaway account,
+so the live verdicts can be compared with the fixture verdicts. It deliberately opens
+SSH to the internet on instances with broad roles: the instances have no key pair, and
+the stack should be destroyed straight after the scan. It refuses to apply to any
+account other than the one named in `account_id`.
+
+```bash
+cd live-test
+terraform init
+terraform apply -var profile=<profile> -var account_id=<account-id>
+terraform destroy -var profile=<profile> -var account_id=<account-id>
+```
+
+Status: the collector is tested against botocore's response models with stubbed
+clients, and the Terraform passes `terraform validate`. Neither has been run against a
+real account yet.
+
 ## 1. Three checks I would propose
 
 | # | Check | Customer risk | Why prioritise |
@@ -34,6 +64,17 @@ is the stated goal.
 
 The check answers two questions per running instance and reports a finding only when
 both are yes.
+
+```mermaid
+flowchart TD
+    I["Running EC2 instance"] --> N{"Reachable from the internet?<br/>public IP, internet route,<br/>security group, network ACL"}
+    N -- "a layer blocks it" --> C["NO_FINDING<br/>names the blocking layer"]
+    N -- "data missing and nothing blocks" --> U["INCONCLUSIVE<br/>names the missing permission"]
+    N -- yes --> R{"Role has unscoped access to<br/>data, secrets or IAM?<br/>policies, boundary, SCP denies"}
+    R -- no --> C2["NO_FINDING<br/>exposed, but low blast radius"]
+    R -- "policies unreadable" --> U
+    R -- yes --> F["FINDING<br/>both evidence chains + remediation"]
+```
 
 **Is it reachable from the internet?** All four layers must agree:
 
@@ -60,8 +101,8 @@ named (for example `arn:aws:s3:::any-bucket/any-key`). An action counts only if:
 Everything is read-only and covered by the AWS managed `SecurityAudit` policy. In a
 real integration the customer creates a cross-account role with that policy and an
 external ID, and the scanner assumes it. The fixture keys are the API call names and
-the values are the responses as boto3 returns them, so a collector is a thin loop that
-writes the same file. The one exception is `organizations:EffectivePolicies`, which is
+the values are the responses as boto3 returns them, so the collector is a thin loop
+that writes the same file. The one exception is `organizations:EffectivePolicies`, which is
 my own flattened shape for the SCPs that apply to the account.
 
 **Existing tools.** I would not hand-roll the policy engine in production. Options I
@@ -82,7 +123,7 @@ Four of them share the same "SSH open to the world" security group.
 |---|---|---|---|
 | `bastion-prod` | open SSH, broad role | **FINDING (high)** | reachable on tcp/22, role reads any bucket and any secret |
 | `batch-worker` | same group, same role | no finding | no public IP, default route goes to a NAT gateway |
-| `locked-down-jump` | same group, same role, public subnet | no finding | network ACL rule 90 denies tcp/22 |
+| `locked-down-jump` | same group, same role, public subnet | no finding | network ACL rule 50 denies tcp/22 |
 | `public-web` | public on 443 | no finding | role is scoped to one bucket and log writes |
 | `sandbox-dev` | open SSH, `AdministratorAccess` | no finding | permissions boundary allows only logs, metrics and sandbox buckets |
 
@@ -96,7 +137,7 @@ Sample output for the finding:
 [FINDING high] bastion-prod  arn:aws:ec2:eu-west-1:111122223333:instance/i-0a11111111111111a
   Reachable from the internet on tcp/22 and its role app-data-role can read any secret, read any stored data. ...
   Network evidence
-    + public IPv4 address 203.0.113.10
+    + public IPv4 address 198.51.100.10
     + subnet subnet-0public0a uses rtb-0public, default route goes to igw-0f1f1f1f
     + security groups allow 0.0.0.0/0 on sg-0ssh0open (ssh-anywhere) tcp/22
     + network ACL acl-0default allows tcp/22 from 0.0.0.0/0
@@ -123,6 +164,9 @@ read data or secrets.
 - Data needed to *establish* exposure is missing (instances, route tables, security
   groups, IAM details): the verdict is `INCONCLUSIVE`, with the failed API named and
   the permission to grant.
+- A layer that blocks the path with real data settles it, even if another layer could
+  not be read: an instance with no public IP is not reachable whatever its security
+  groups say. The unread layer is listed, and the verdict stays `NO_FINDING`.
 - Data that could only *reduce* exposure is missing (network ACLs, SCPs, an unreadable
   boundary): the finding stands and the control is listed under "Not verified".
 - An attached policy that cannot be read, on a role with no other risky grant, is
@@ -177,6 +221,9 @@ read data or secrets.
 - **Stable finding identity.** A finding is keyed by check, resource and cause, so a
   rescan updates the same finding. One open security group attached to 400 instances
   is one root cause with 400 affected resources, not 400 alerts.
+- **Findings close only on evidence.** A finding is auto-resolved only when a later
+  scan had the data to evaluate it and found it fixed. A scan that was throttled or
+  lost a permission leaves it open, so losing access never looks like remediation.
 
 **Before production, in order**
 
@@ -194,8 +241,8 @@ read data or secrets.
 
 ## Assumptions
 
-- Fixtures are hand-written to match boto3 response shapes; they were not captured
-  from a live account.
+- Fixtures are hand-written, not captured from a live account. A test replays them
+  through botocore's response validation, so their shapes match the real APIs.
 - One region per snapshot. IAM is global and would be collected once per account.
 - Only running instances are evaluated.
 
@@ -204,6 +251,7 @@ read data or secrets.
 1. Add load balancers to the reachability graph, since that is the biggest blind spot.
 2. Evaluate role permissions against the real resource inventory instead of a
    placeholder, to answer "which buckets and secrets exactly".
-3. Write the read-only collector that produces these snapshots from a live account.
+3. Run the collector and the live test environment against a real account, and add
+   SCP collection from the organization management account.
 4. Extend the same exposure and identity join to Lambda function URLs, ECS tasks and
    EKS pods with IRSA.

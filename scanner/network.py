@@ -85,33 +85,42 @@ def analyse(instance, snapshot):
     result = Reachability()
 
     public_ip = instance.get("PublicIpAddress")
-    has_ip = result.step(bool(public_ip), f"public IPv4 address {public_ip}" if public_ip else "no public IPv4 address")
+    result.step(bool(public_ip), f"public IPv4 address {public_ip}" if public_ip else "no public IPv4 address")
 
-    table = _route_table(instance, snapshot)
-    if table is None:
-        raise MissingData("ec2:DescribeRouteTables", f"no route table found for {instance['SubnetId']}")
-    default_route = next((r for r in table["Routes"] if r.get("DestinationCidrBlock") == INTERNET), None)
-    target = (default_route or {}).get("GatewayId") or (default_route or {}).get("NatGatewayId") or "nothing"
-    has_route = result.step(
-        target.startswith("igw-"),
-        f"subnet {instance['SubnetId']} uses {table['RouteTableId']}, default route goes to {target}",
-    )
+    missing = None
+    try:
+        table = _route_table(instance, snapshot)
+        if table is None:
+            raise MissingData("ec2:DescribeRouteTables", f"no route table found for {instance['SubnetId']}")
+        default_route = next((r for r in table["Routes"] if r.get("DestinationCidrBlock") == INTERNET), None)
+        target = (default_route or {}).get("GatewayId") or (default_route or {}).get("NatGatewayId") or "nothing"
+        result.step(
+            target.startswith("igw-"),
+            f"subnet {instance['SubnetId']} uses {table['RouteTableId']}, default route goes to {target}",
+        )
+    except MissingData as error:
+        missing = error
 
-    rules = _internet_rules(instance, snapshot)
+    rules = None
+    try:
+        rules = _internet_rules(instance, snapshot)
+    except MissingData as error:
+        missing = missing or error
     if rules:
         described = ", ".join(f"{r['group_id']} ({r['group_name']}) tcp/{_span(r)}" for r in rules)
         result.step(True, f"security groups allow {INTERNET} on {described}")
-    else:
+    elif rules is not None:
         result.step(False, f"no security group rule allows {INTERNET} on TCP")
+    rules = rules or []
 
     candidates = sorted({port for r in rules for port in _probe_ports(r["from"], r["to"])})
     open_ports = candidates
     if candidates:
         try:
             acl = _network_acl(instance, snapshot)
-        except MissingData as missing:
+        except MissingData as error:
             acl = None
-            result.caveats.append(f"network ACLs not evaluated ({missing}); one could still block these ports")
+            result.caveats.append(f"network ACLs not evaluated ({error}); one could still block these ports")
         if acl:
             verdicts = {port: _acl_verdict(acl, port) for port in candidates}
             open_ports = [port for port, (action, _) in verdicts.items() if action == "allow"]
@@ -125,7 +134,13 @@ def analyse(instance, snapshot):
                     f"network ACL {acl['NetworkAclId']} has rules for narrower source ranges that were not evaluated"
                 )
 
-    result.reachable = bool(has_ip and has_route and open_ports)
+    blocked = any(not step["pass"] for step in result.evidence)
+    if missing and not blocked:
+        raise missing
+    if missing:
+        result.caveats.append(f"{missing.api} was unavailable, but another layer already blocks the path")
+
+    result.reachable = not blocked and bool(open_ports)
     result.ports = open_ports if result.reachable else []
     result.open_rules = [r for r in rules if any(r["from"] <= p <= r["to"] for p in open_ports)]
     return result
