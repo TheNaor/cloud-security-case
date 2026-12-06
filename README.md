@@ -45,9 +45,23 @@ terraform apply -var profile=<profile> -var account_id=<account-id>
 terraform destroy -var profile=<profile> -var account_id=<account-id>
 ```
 
-Status: the collector is tested against botocore's response models with stubbed
-clients, and the Terraform passes `terraform validate`. Neither has been run against a
-real account yet.
+Status:
+
+- **End to end against an AWS API emulator.** `tests/test_emulated_account.py` creates
+  the VPC, subnets, route tables, network ACL, security groups, roles and five
+  instances through the AWS SDK against [moto](https://github.com/getmoto/moto), then
+  runs the collector and the check on what the APIs return. The verdicts match the
+  fixtures. This run found a real bug: security groups attached at the network
+  interface were ignored, so the exposed instance was reported clean. It is fixed.
+- **Fixture shapes.** A second test replays the fixtures through botocore's response
+  validation.
+- **Not done:** a run against a real AWS account. The Terraform passes
+  `terraform validate` but has not been applied.
+
+```bash
+pip install boto3 "moto[ec2,iam,sts]"
+python3 -m unittest discover -s tests
+```
 
 ## 1. Three checks I would propose
 
@@ -251,7 +265,7 @@ read data or secrets.
 1. Add load balancers to the reachability graph, since that is the biggest blind spot.
 2. Evaluate role permissions against the real resource inventory instead of a
    placeholder, to answer "which buckets and secrets exactly".
-3. Run the collector and the live test environment against a real account, and add
-   SCP collection from the organization management account.
+3. Run the collector and the live test environment against a real AWS account (so far
+   only an emulator), and add SCP collection from the organization management account.
 4. Extend the same exposure and identity join to Lambda function URLs, ECS tasks and
    EKS pods with IRSA.

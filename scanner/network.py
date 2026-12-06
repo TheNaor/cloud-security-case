@@ -34,10 +34,13 @@ def _route_table(instance, snapshot):
 def _internet_rules(instance, snapshot):
     groups = {g["GroupId"]: g for g in api(snapshot, "ec2:DescribeSecurityGroups")["SecurityGroups"]}
     rules = []
-    for attached in instance.get("SecurityGroups", []):
-        group = groups.get(attached["GroupId"])
+    attached = list(instance.get("SecurityGroups", []))
+    for interface in instance.get("NetworkInterfaces", []):
+        attached += interface.get("Groups", [])
+    for group_id in dict.fromkeys(a["GroupId"] for a in attached):
+        group = groups.get(group_id)
         if group is None:
-            raise MissingData("ec2:DescribeSecurityGroups", f"{attached['GroupId']} not returned")
+            raise MissingData("ec2:DescribeSecurityGroups", f"{group_id} not returned")
         for permission in group.get("IpPermissions", []):
             if permission["IpProtocol"] not in ("tcp", "-1"):
                 continue
