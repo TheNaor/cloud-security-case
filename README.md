@@ -172,9 +172,14 @@ when it can read data or secrets.
   runs corrected something: a permission I had wrongly attributed to `roles/editor`,
   and a disabled Compute Engine API that was reported as a missing permission. A
   disabled API now reports "no instances to evaluate".
-- **Terraform.** Both `live-test` environments pass `terraform validate`.
-- **Not done:** a run against real VMs on either cloud. Neither Terraform environment
-  has been applied.
+- **AWS, live on real instances.** `live-test/aws` was applied to a fresh personal AWS
+  account (26 resources, five running instances), the collector read it with a
+  read-only snapshot, and the check returned the same five verdicts as the fixture:
+  one finding and four look-alike non-findings, each for the expected reason (no
+  public IP, network ACL rule 50, scoped role, permissions boundary). The stack was
+  destroyed afterwards and the account checked for leftovers.
+- **Terraform.** `live-test/gcp` passes `terraform validate` but has not been applied;
+  no real GCP instances were scanned.
 
 ### Against a live account (optional)
 
@@ -184,7 +189,7 @@ inconclusive.
 
 ```bash
 pip install boto3
-python3 -m scanner.aws.collect --profile <profile> --region eu-west-1 --expect-account <account-id> -o live-snapshot.json
+python3 -m scanner.aws.collect --region <region> --expect-account <account-id> -o live-snapshot.json   # add --profile <name> if needed
 
 python3 -m scanner.gcp.collect --project <project-id> --account <gcloud-account> -o live-snapshot.json
 
@@ -197,11 +202,14 @@ with broad identities: the instances have no SSH keys, and the stack should be
 destroyed straight after the scan.
 
 ```bash
-cd live-test/gcp
+cd live-test/aws
 terraform init
-terraform apply -var project=<project-id>
-terraform destroy -var project=<project-id>
+terraform apply -var account_id=<account-id> -var region=<region>
+terraform destroy -var account_id=<account-id> -var region=<region>
 ```
+
+The AWS stack refuses to apply to any account other than `account_id`. The GCP one
+takes `-var project=<project-id>`.
 
 ## 4. Limits of the conclusion
 
@@ -293,7 +301,8 @@ terraform destroy -var project=<project-id>
 ## Assumptions
 
 - Fixtures are hand-written, not captured from a live account. The AWS ones are
-  replayed through botocore's response validation, so their shapes match the real APIs.
+  replayed through botocore's response validation, and the live AWS run produced the
+  same verdicts on real API responses.
 - One region per AWS snapshot and one project per GCP snapshot.
 - Only running instances are evaluated.
 

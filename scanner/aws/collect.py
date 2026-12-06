@@ -41,7 +41,7 @@ def collect(session, region):
 
 def main():
     parser = argparse.ArgumentParser(prog="scanner.aws.collect", description="Write a read-only snapshot of one AWS account and region")
-    parser.add_argument("--profile", required=True, help="AWS profile to read from")
+    parser.add_argument("--profile", help="AWS profile to read from; default is the environment credentials")
     parser.add_argument("--region", required=True)
     parser.add_argument("--expect-account", help="abort unless the profile resolves to this account ID")
     parser.add_argument("-o", "--output", required=True)
@@ -55,7 +55,7 @@ def main():
     session = boto3.Session(profile_name=args.profile)
     account = session.client("sts", region_name=args.region).get_caller_identity()["Account"]
     if args.expect_account and account != args.expect_account:
-        sys.exit(f"profile {args.profile} is account {account}, expected {args.expect_account}; nothing collected")
+        sys.exit(f"credentials resolve to account {account}, expected {args.expect_account}; nothing collected")
 
     snapshot = collect(session, args.region)
     with open(args.output, "w") as handle:

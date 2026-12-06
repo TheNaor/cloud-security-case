@@ -10,7 +10,8 @@ terraform {
 
 variable "profile" {
   type        = string
-  description = "Personal AWS profile. There is deliberately no default."
+  default     = null
+  description = "AWS profile to use. Leave unset to take credentials from the environment."
 }
 
 variable "account_id" {
@@ -209,7 +210,7 @@ resource "aws_iam_instance_profile" "this" {
 resource "aws_instance" "this" {
   for_each                    = local.instances
   ami                         = data.aws_ssm_parameter.ami.value
-  instance_type               = "t4g.nano"
+  instance_type               = "t4g.micro"
   subnet_id                   = aws_subnet.this[each.value.subnet].id
   associate_public_ip_address = each.value.public_ip
   vpc_security_group_ids      = [each.value.sg == "ssh" ? aws_security_group.ssh.id : aws_security_group.https.id]
@@ -227,5 +228,5 @@ resource "aws_instance" "this" {
 }
 
 output "collect_command" {
-  value = "python3 -m scanner.aws.collect --profile ${var.profile} --region ${var.region} --expect-account ${var.account_id} -o live-snapshot.json"
+  value = "python3 -m scanner.aws.collect --profile <profile> --region ${var.region} --expect-account ${var.account_id} -o live-snapshot.json"
 }
